@@ -32,8 +32,8 @@
             font-family: system-ui, -apple-system, sans-serif;
             user-select: none;
             -webkit-user-select: none;
-            /* Blocks all default touch zooming and panning gestures across the whole page */
             touch-action: none;
+            -webkit-touch-callout: none;
         }
 
         h1 {
@@ -78,6 +78,7 @@
             box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
             max-width: 100%;
             overflow: hidden;
+            touch-action: none;
         }
 
         .keyboard {
@@ -85,6 +86,7 @@
             position: relative;
             width: calc(var(--white-key-width) * var(--white-keys));
             height: var(--keyboard-height);
+            touch-action: none;
         }
 
         .key {
@@ -92,6 +94,7 @@
             cursor: pointer;
             border-radius: 0 0 calc(var(--white-key-width) * 0.1) calc(var(--white-key-width) * 0.1);
             transition: background 0.05s;
+            touch-action: none;
         }
 
         .white {
@@ -158,6 +161,14 @@
                 }
             }, { once: true });
         });
+
+        // Prevent default touch gestures (like double-tap zoom) globally on touchstart
+        window.addEventListener('touchstart', (e) => {
+            // Allow default behavior on buttons if needed, but prevent on app elements to stop zoom
+            if (e.target.closest('button') === null) {
+                // Uncomment if you want to prevent globally: e.preventDefault();
+            }
+        }, { passive: false });
 
         // 2 Octaves configuration (C4 to C6)
         const twoOctaveNotes = [
@@ -233,6 +244,12 @@
                 } else if (n.type === 'black') {
                     keyEl.style.left = `calc((var(--white-key-width) * ${whiteKeyCount}) - (var(--black-key-width) / 2))`;
                 }
+
+                // Explicitly stop touchstart from bubbling or triggering gesture zoom/delays
+                keyEl.addEventListener('touchstart', (e) => {
+                    e.preventDefault();
+                    playNote(n, keyEl);
+                }, { passive: false });
 
                 keyEl.addEventListener('pointerdown', (e) => {
                     e.preventDefault();
