@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Piano!</title>
+    <style>
+        :root {
+            /* Updated dynamically via JS: 15 white keys (C4-C6) for 2 octaves, 22 (C3-C6) for 3 octaves */
+            --white-keys: 15;
+            --white-key-width: clamp(14px, calc((100vw - 56px) / var(--white-keys)), 60px);
+            --keyboard-height: calc(var(--white-key-width) * 4);
+            --black-key-width: calc(var(--white-key-width) * 0.6);
+            --black-key-height: calc(var(--keyboard-height) * 0.604);
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100dvh;
+            margin: 0;
+            padding: 12px;
+            overflow-x: hidden;
+            background-color: #1a1a1a;
+            color: #f0f0f0;
+            font-family: system-ui, -apple-system, sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+
+        h1 {
+            margin: 0 0 12px;
+            font-size: clamp(1.15rem, 4vw, 1.5rem);
+            color: #ddd;
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 18px;
+        }
+
+        .octave-btn {
+            padding: 8px 14px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: #f0f0f0;
+            background: #2b2b2b;
+            border: 1px solid #444;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.15s, border-color 0.15s;
+        }
+
+        .octave-btn:hover {
+            background: #383838;
+        }
+
+        .octave-btn.active {
+            background: #4a6cf7;
+            border-color: #6c88ff;
+            color: #fff;
+        }
+
+        .piano-container {
+            position: relative;
+            background: #111;
+            padding: clamp(8px, 2vw, 15px);
+            border-radius: clamp(10px, 2.5vw, 16px);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+            max-width: 100%;
+            overflow: hidden;
+        }
+
+        .keyboard {
+            display: flex;
+            position: relative;
+            width: calc(var(--white-key-width) * var(--white-keys));
+            height: var(--keyboard-height);
+        }
+
+        .key {
+            position: relative;
+            cursor: pointer;
+            border-radius: 0 0 calc(var(--white-key-width) * 0.1) calc(var(--white-key-width) * 0.1);
+            transition: background 0.05s;
+        }
+
+        .white {
+            flex: 0 0 var(--white-key-width);
+            width: var(--white-key-width);
+            height: 100%;
+            background: #fff;
+            border: 1px solid #ccc;
+            z-index: 1;
+        }
+
+        .white:active, .white.active {
+            background: #d4d4d4;
+        }
+
+        .black {
+            width: var(--black-key-width);
+            height: var(--black-key-height);
+            background: #222;
+            position: absolute;
+            top: 0;
+            z-index: 2;
+            border-radius: 0 0 calc(var(--black-key-width) * 0.12) calc(var(--black-key-width) * 0.12);
+            border: 1px solid #000;
+        }
+
+        .black:active, .black.active {
+            background: #444;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Piano!</h1>
+
+    <div class="controls" role="group" aria-label="Octave count selector">
+        <button id="twoOctavesBtn" class="octave-btn active" type="button" aria-label="2 octaves">2</button>
+        <button id="threeOctavesBtn" class="octave-btn" type="button" aria-label="3 octaves">3</button>
+    </div>
+
+    <div class="piano-container">
+        <div class="keyboard" id="keyboard"></div>
+    </div>
+
+    <script>
+        let audioCtx = null;
+
+        function getAudioContext() {
+            if (!audioCtx) {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContextClass();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            return audioCtx;
+        }
+
+        // Unlock audio context globally on iOS Safari via the first user interaction
+        ['touchstart', 'touchend', 'pointerdown', 'click'].forEach(eventType => {
+            window.addEventListener(eventType, () => {
+                if (audioCtx && audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+            }, { once: true });
+        });
+
+        // 2 Octaves configuration (C4 to C6)
+        const twoOctaveNotes = [
+            { note: 'C4', freq: 261.63, type: 'white', key: 'a' },
+            { note: 'C#4', freq: 277.18, type: 'black', key: 'w' },
+            { note: 'D4', freq: 293.66, type: 'white', key: 's' },
+            { note: 'D#4', freq: 311.13, type: 'black', key: 'e' },
+            { note: 'E4', freq: 329.63, type: 'white', key: 'd' },
+            { note: 'F4', freq: 349.23, type: 'white', key: 'f' },
+            { note: 'F#4', freq: 369.99, type: 'black', key: 't' },
+            { note: 'G4', freq: 392.00, type: 'white', key: 'g' },
+            { note: 'G#4', freq: 415.30, type: 'black', key: 'y' },
+            { note: 'A4', freq: 440.00, type: 'white', key: 'h' },
+            { note: 'A#4', freq: 466.16, type: 'black', key: 'u' },
+            { note: 'B4', freq: 493.88, type: 'white', key: 'j' },
+
+            { note: 'C5', freq: 523.25, type: 'white', key: 'k' },
+            { note: 'C#5', freq: 554.37, type: 'black', key: 'o' },
+            { note: 'D5', freq: 587.33, type: 'white', key: 'l' },
+            { note: 'D#5', freq: 622.25, type: 'black', key: 'p' },
+            { note: 'E5', freq: 659.25, type: 'white', key: ';' },
+            { note: 'F5', freq: 698.46, type: 'white', key: "'" },
+            { note: 'F#5', freq: 739.99, type: 'black', key: ']' },
+            { note: 'G5', freq: 783.99, type: 'white', key: 'z' },
+            { note: 'G#5', freq: 830.61, type: 'black', key: 'x' },
+            { note: 'A5', freq: 880.00, type: 'white', key: 'c' },
+            { note: 'A#5', freq: 932.33, type: 'black', key: 'v' },
+            { note: 'B5', freq: 987.77, type: 'white', key: 'b' },
+
+            { note: 'C6', freq: 1046.50, type: 'white', key: 'n' }
+        ];
+
+        // 3 Octaves configuration (C3 to C6)
+        const threeOctaveNotes = [
+            { note: 'C3', freq: 130.81, type: 'white' },
+            { note: 'C#3', freq: 138.59, type: 'black' },
+            { note: 'D3', freq: 146.83, type: 'white' },
+            { note: 'D#3', freq: 155.56, type: 'black' },
+            { note: 'E3', freq: 164.81, type: 'white' },
+            { note: 'F3', freq: 174.61, type: 'white' },
+            { note: 'F#3', freq: 185.00, type: 'black' },
+            { note: 'G3', freq: 196.00, type: 'white' },
+            { note: 'G#3', freq: 207.65, type: 'black' },
+            { note: 'A3', freq: 220.00, type: 'white' },
+            { note: 'A#3', freq: 233.08, type: 'black' },
+            { note: 'B3', freq: 246.94, type: 'white' },
+
+            ...twoOctaveNotes
+        ];
+
+        const keyboardEl = document.getElementById('keyboard');
+        const twoOctavesBtn = document.getElementById('twoOctavesBtn');
+        const threeOctavesBtn = document.getElementById('threeOctavesBtn');
+        let keyElements = {};
+
+        function renderKeyboard(octaveCount) {
+            const isThreeOctaves = octaveCount === 3;
+            const notes = isThreeOctaves ? threeOctaveNotes : twoOctaveNotes;
+            const whiteKeysTotal = notes.filter(n => n.type === 'white').length;
+
+            document.documentElement.style.setProperty('--white-keys', whiteKeysTotal);
+            keyboardEl.innerHTML = '';
+            keyElements = {};
+
+            let whiteKeyCount = 0;
+
+            notes.forEach((n) => {
+                const keyEl = document.createElement('div');
+                keyEl.className = `key ${n.type}`;
+
+                if (n.type === 'white') {
+                    whiteKeyCount += 1;
+                } else if (n.type === 'black') {
+                    keyEl.style.left = `calc((var(--white-key-width) * ${whiteKeyCount}) - (var(--black-key-width) / 2))`;
+                }
+
+                keyEl.addEventListener('pointerdown', (e) => {
+                    e.preventDefault();
+                    playNote(n, keyEl);
+                });
+
+                keyboardEl.appendChild(keyEl);
+                if (n.key) {
+                    keyElements[n.key] = { el: keyEl, note: n };
+                }
+            });
+
+            twoOctavesBtn.classList.toggle('active', !isThreeOctaves);
+            threeOctavesBtn.classList.toggle('active', isThreeOctaves);
+        }
+
+        function playNote(n, targetEl) {
+            const ctx = getAudioContext();
+
+            const osc1 = ctx.createOscillator();
+            const osc2 = ctx.createOscillator();
+            const gainNode = ctx.createGain();
+
+            osc1.type = 'sine';
+            osc2.type = 'triangle';
+
+            osc1.frequency.setValueAtTime(n.freq, ctx.currentTime);
+            osc2.frequency.setValueAtTime(n.freq, ctx.currentTime);
+
+            const now = ctx.currentTime;
+            gainNode.gain.setValueAtTime(0, now);
+            gainNode.gain.linearRampToValueAtTime(0.3, now + 0.02);
+            gainNode.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
+
+            osc1.connect(gainNode);
+            osc2.connect(gainNode);
+            gainNode.connect(ctx.destination);
+
+            osc1.start(now);
+            osc2.start(now);
+
+            osc1.stop(now + 1.2);
+            osc2.stop(now + 1.2);
+
+            targetEl.classList.add('active');
+            setTimeout(() => targetEl.classList.remove('active'), 150);
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (e.repeat) return;
+            const keyData = keyElements[e.key.toLowerCase()];
+            if (keyData) {
+                playNote(keyData.note, keyData.el);
+            }
+        });
+
+        twoOctavesBtn.addEventListener('click', () => renderKeyboard(2));
+        threeOctavesBtn.addEventListener('click', () => renderKeyboard(3));
+
+        // Initial render: 2 octaves
+        renderKeyboard(2);
+    </script>
+</body>
+</html>
