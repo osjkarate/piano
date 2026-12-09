@@ -32,7 +32,8 @@
             font-family: system-ui, -apple-system, sans-serif;
             user-select: none;
             -webkit-user-select: none;
-            touch-action: manipulation;
+            /* Blocks all default touch zooming and panning gestures across the whole page */
+            touch-action: none;
         }
 
         h1 {
@@ -77,8 +78,6 @@
             box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
             max-width: 100%;
             overflow: hidden;
-            /* Prevents pinch-zoom and double-tap zoom gestures on the piano */
-            touch-action: none;
         }
 
         .keyboard {
